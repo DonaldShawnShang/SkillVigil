@@ -1,0 +1,12 @@
+# Core training and local model evaluation.
+# Install a PyTorch build compatible with the intended CUDA environment.
+torch==2.8.0
+transformers==4.51.3
+peft==0.19.1
+datasets==5.0.0
+accelerate==1.13.0
+numpy==2.3.2
+PyYAML>=6.0,<7
+
+# Optional experiment tracking; launchers disable tracking by default.
+swanlab==0.9.1
