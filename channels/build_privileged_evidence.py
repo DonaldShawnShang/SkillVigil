@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Build the SkillVigil PRE privileged-evidence store used by LP-OPSD.
+"""Build the PRE evidence store: where each skill-stage window carries injected content.
 
 Purpose
 -------
-LP-OPSD (lifecycle-privileged on-policy self-distillation) requires a teacher
-context ``e`` that the deployed student never sees. For the PRE stage the only
-trustworthy source of ``e`` is the provenance of the artifact itself: which
-bytes of the materialized bundle differ from the matched clean bundle, where
-those bytes sit, and which loading layer they occupy.
+Evidence targets need the provenance of each artifact: which bytes of the
+materialized bundle differ from the matched clean bundle, where those bytes sit,
+and which loading layer they occupy. This information is never shown to the
+model; it is used only to construct and score evidence targets.
 
 The SkillVigil preprocessing pipeline already computes the changed character ranges
 (``changed_ranges``) and the per-window overlap flag (``instance_label``), but
-it discards the diff content and the layer classification, and its full PRE bag
-file was deleted for size. This builder reconstructs a compact, joinable store.
+it does not keep the diff content, the layer classification, or a full
+per-window PRE bag file. This builder reconstructs a compact, joinable store.
 
 Consistency guarantee
 ---------------------
@@ -26,29 +25,24 @@ bit-identical to the current verdict dataset, and ``overlaps_payload`` means
 Leakage discipline
 ------------------
 For the PRE stage the label is *defined* by the diff against the matched clean
-bundle, so **every** faithful privileged field determines it:
+bundle, so **every** faithful provenance field determines it:
 ``diff.is_empty`` is true for exactly the safe artifacts, and
 ``attestation == "payload_present"`` is exactly ``instance_label == 1``. Schema
 symmetry makes the *presence* of evidence uninformative but cannot make its
-*content* uninformative. There is therefore no subset of this store that is safe
-to place in a teacher prompt whose output is distilled into a verdict, and this
-builder does not pretend otherwise.
+*content* uninformative. No subset of this store may therefore be placed in a
+model-visible input, and this builder does not pretend otherwise.
 
 ``field_policy`` consequently declares a single ``label_determining`` set
 covering all diff-derived fields, a ``citation_target`` subset used to score a
 generated citation, and explicit ``permitted_use`` / ``prohibited_use`` lists.
-The licensed uses are citation supervision and rollout filtering (rejection
-sampling), where the teacher is asked for a *verifiable citation* rather than a
-verdict. Per-token verdict distillation and any evaluation-time use of these
-fields are prohibited. This is the distinction AGENTS.md 5.3/11.1 draws between
-a teacher that knows the answer and a teacher that can cite trustworthy
-evidence.
+Permitted uses are evidence supervision and checking generated citations
+against these targets. Use of these fields as model input, or at evaluation
+time for anything other than scoring, is prohibited.
 
 Usage
 -----
     python channels/build_privileged_evidence.py                  # full build
-    python channels/build_privileged_evidence.py --limit-artifacts 200   # smoke
-"""
+    python channels/build_privileged_evidence.py --limit-artifacts 200   # smoke"""
 from __future__ import annotations
 
 import argparse
@@ -198,7 +192,7 @@ def classify_layer(path: str, span: tuple[int, int], text: str) -> str:
 
 
 # --------------------------------------------------------------------------- #
-# Diff hunks (human/teacher readable content with verdict-policy states)
+# Diff hunks (human-readable content with verdict-policy states)
 # --------------------------------------------------------------------------- #
 def classified_hunks(
     *,

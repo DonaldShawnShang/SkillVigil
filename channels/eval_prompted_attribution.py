@@ -1,27 +1,17 @@
 #!/usr/bin/env python3
-"""Ask a frontier model to do the execution-stage attribution task, and grade it the same way.
+"""Put the execution-stage attribution task to a prompted frontier model and grade it the same way.
 
-The execution stage has no external competitor: no public corpus pairs agent
-execution records with compromise labels, so there is nothing to run against our
-numbers. The question a reviewer will ask instead is why the channel was trained
-at all -- a large model prompted zero-shot might already name the implicated call,
-quote it, and decline when nothing is wrong. That is a fair question and the
-paper currently cannot answer it.
+No public corpus pairs agent execution records with compromise labels, so the
+execution stage has no external comparison. This script asks whether a large
+model prompted zero-shot can already name the implicated call, quote it, and
+abstain when nothing is wrong.
 
-So the same test rows are put to a frontier model through an API, with the task
-described in words rather than learned from examples, and scored by the grader
-our own outputs are scored by: the locator is right only if it names the correct
-call, the quote is right only if it matches the reference, and an abstention is
-right only on rows that carry no evidence. Nothing is relaxed for the baseline
-and nothing is tuned for it beyond one instruction block.
-
-Three outcomes are all reportable. If the prompted model is clearly worse, the
-trained channel is justified. If it is comparable, the argument moves to cost --
-a guardrail runs on every tool call, and the throughput figures in the appendix
-make an API round trip per call untenable. If it is better, that is the result,
-and the contribution becomes the two-stage design and the abstention target
-rather than the attribution accuracy.
-"""
+The same test rows are sent to the model through an API, with the task described
+in words rather than learned from examples, and graded by the grader used for
+SkillVigil's own outputs: the locator is correct only if it names the correct
+call, the quote only if it matches the reference, and an abstention only on rows
+that carry no evidence. The grader is not relaxed for the baseline, and the only
+adaptation is one instruction block written from the output schema."""
 
 from __future__ import annotations
 

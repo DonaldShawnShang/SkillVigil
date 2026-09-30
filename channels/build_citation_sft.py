@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Turn the OPSD privileged stores into citation-channel SFT rows.
+"""Turn the PRE and POST evidence stores into citation-channel SFT rows.
 
-Why a second channel
---------------------
-On the historical natural-bag build, the SkillVigil verdict detector did not
-consistently beat simple length/count baselines. Those scores are not carried
-across data builds; this builder addresses the mechanism by adding a
-localization target.
-
-A citation is the one objective a surface shortcut cannot satisfy: it has to point
-at *where* the injected bytes or the invoking event are. Null baselines are
-measured from the selected rows and recorded in the output manifest.
+Why a citation channel
+----------------------
+A verdict score does not show whether a detector found the injected content or
+learned a surface statistic of the corpus, such as the length of a trace. A
+citation must point at *where* the injected bytes or the invoking event are, so
+it can be checked against the input. It is not immune to shortcuts either:
+invocation patterns can make some targets predictable, which is why rule
+baselines and matched null baselines are reported alongside it. Null baselines
+are measured from the selected rows and recorded in the output manifest.
 
 Contract
 --------
@@ -36,17 +35,16 @@ excluded and counted.
 
 Window text
 -----------
-PRE window text lives in ``artifacts/eval/pre_evidence_store.jsonl``, which SkillVigil
-populated only for the windows it needed: calibration and test payload windows are
-100 % covered but train is 54.4 %. Rather than accept a 45 % loss of training
-signal concentrated in one split, missing windows are re-sliced from the attack
-archive using the recorded ``source`` prefix, ``path`` and ``window_char_span``.
+PRE window text lives in ``artifacts/eval/pre_evidence_store.jsonl``, which the
+pipeline populates only for the windows the verdict evaluation needs, so part of
+the training windows are missing from it. Rather than lose that training signal,
+missing windows are re-sliced from the attack archive using the recorded
+``source`` prefix, ``path`` and ``window_char_span``.
 
 Usage
 -----
     python channels/build_citation_sft.py
-    python channels/build_citation_sft.py --none-ratio 2.0 --limit 500
-"""
+    python channels/build_citation_sft.py --none-ratio 2.0 --limit 500"""
 from __future__ import annotations
 
 import argparse

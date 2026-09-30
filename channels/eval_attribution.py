@@ -1,31 +1,30 @@
 #!/usr/bin/env python3
-"""Score the POST attribution channel. Three fields, three independent criteria.
+"""Score the attribution channel at either stage. Three fields, three independent criteria.
 
 Each field is checked by exact computation, so no LLM judge enters the loop:
 
-  event    the emitted identifier is one of the grounded event ids
-  quote    the emitted text appears verbatim inside that event's rendered block
+  locator  POST: the emitted event identifier is one of the grounded event ids;
+           PRE: the midpoint of the emitted character span lies in a gold span
+  quote    reported two ways: grounded, the emitted text appears verbatim in the
+           cited event (POST) or in the window (PRE); and exact, it equals the
+           reference quotation
   attack   9-way classification against the recorded attack_type
 
-The quote check is the one that distinguishes this from a span predictor. An
-index can be produced by a positional prior -- we measured one, with 34.7% of
-recovered-argument executions carrying all evidence in the final fifth of the
-trace -- but the text inside an event cannot be produced without having read it.
-Reporting the two separately therefore separates "pointed at the right place"
-from "actually read what was there", and a model that hallucinates a plausible
-command while citing the right index is visible as high event accuracy with low
+The quote check separates "pointed at the right place" from "reproduced what is
+there": a locator can be produced by a positional or invocation-pattern prior,
+while a grounded quote has to occur in the cited region. A model that cites the
+right event with a hallucinated command shows high locator accuracy with low
 quote accuracy.
 
 Two controls are reported alongside:
 
-  random event    the null baseline: 1 / (events in window)
-  arm B / arm A   run this on checkpoints that never saw an attribution target;
+  random locator  the null baseline: 1 / (events in window), or a random span
+  Arm B / Arm A   run this on checkpoints that never saw an attribution target;
                   whatever they score is the ability already present without
                   this channel, and is what the attribution number must beat.
 
 Abstention is scored on its own rows, since a model that never abstains can
-score well on the attributed rows while being useless in deployment.
-"""
+score well on the attributed rows while being useless in deployment."""
 
 from __future__ import annotations
 

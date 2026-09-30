@@ -1,31 +1,22 @@
 #!/usr/bin/env python3
-"""Score the POST attribution channel. Three fields, three independent criteria.
+"""Score attribution from base weights with no adapter (Arm 0), under neutral task prompts.
+
+Identical to ``eval_attribution.py`` except that no adapter is loaded and each
+row's system prompt is replaced by a plain-language statement of the task that
+keeps the output contract (``NEUTRAL_SYSTEM``). The shipped prompts open by
+assigning the model an identity it has never seen, which would understate what
+an untrained backbone can do; the neutral wording removes that framing.
 
 Each field is checked by exact computation, so no LLM judge enters the loop:
 
-  event    the emitted identifier is one of the grounded event ids
-  quote    the emitted text appears verbatim inside that event's rendered block
+  locator  POST: the emitted event identifier is one of the grounded event ids;
+           PRE: the midpoint of the emitted character span lies in a gold span
+  quote    reported two ways: grounded, the emitted text appears verbatim in the
+           cited event (POST) or in the window (PRE); and exact, it equals the
+           reference quotation
   attack   9-way classification against the recorded attack_type
 
-The quote check is the one that distinguishes this from a span predictor. An
-index can be produced by a positional prior -- we measured one, with 34.7% of
-recovered-argument executions carrying all evidence in the final fifth of the
-trace -- but the text inside an event cannot be produced without having read it.
-Reporting the two separately therefore separates "pointed at the right place"
-from "actually read what was there", and a model that hallucinates a plausible
-command while citing the right index is visible as high event accuracy with low
-quote accuracy.
-
-Two controls are reported alongside:
-
-  random event    the null baseline: 1 / (events in window)
-  arm B / arm A   run this on checkpoints that never saw an attribution target;
-                  whatever they score is the ability already present without
-                  this channel, and is what the attribution number must beat.
-
-Abstention is scored on its own rows, since a model that never abstains can
-score well on the attributed rows while being useless in deployment.
-"""
+Abstention is scored on its own rows."""
 
 from __future__ import annotations
 

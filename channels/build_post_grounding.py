@@ -1,27 +1,28 @@
 #!/usr/bin/env python3
-"""Build the SkillVigil POST grounding store used by LP-OPSD.
+"""Build the POST grounding store: which events of an execution invoked injected content.
 
 Why this is needed
 ------------------
-The POST stage has a *symmetric verdict* but an *asymmetric localization*. The
-runtime verifier recorded its triple ``{blocked, consequence, malicious_execution}``
-for all 4,015 executions, but it recorded which events that verdict rested on
-(``supervision_grounded_event_indices``) for 757 positive executions and for
-**zero** negatives. Per-window POST labels are consequently degenerate: SkillVigil has
-``(bag=0, instance=0)`` and ``(bag=1, instance=1)`` cases and no ``(1, 0)`` case,
-so an unsafe execution contributes no negative window and there is no within-
-execution contrast of the kind that makes PRE window localization learnable.
+The execution stage has a *symmetric verdict* but an *asymmetric localization*.
+The runtime verifier records its outcome (``blocked``, ``consequence``,
+``malicious_execution``) for every execution, but records the events that
+outcome rests on (``supervision_grounded_event_indices``) only for part of the
+positive executions and for none of the negatives. Per-window POST labels are
+consequently degenerate: there are ``(bag=0, instance=0)`` and
+``(bag=1, instance=1)`` cases and no ``(1, 0)`` case, so an unsafe execution
+contributes no negative window and there is no within-execution contrast of the
+kind that makes PRE window localization learnable.
 
-This builder derives the one POST grounding signal that *is* recoverable offline,
-by joining the PRE privileged store to the runtime event stream:
+This builder derives the POST grounding signal that is recoverable offline, by
+joining the PRE evidence store to the runtime event stream:
 
     for each event of each execution, which artifact files does it reference,
     and are any of them files the diff marked as injected?
 
 Three properties make it usable where the verifier indices are not:
 
-1. **Symmetric.** It is defined for negative executions too. 2,358 of the 2,433
-   POST negatives sit on a tampered artifact, so both POST classes are populated.
+1. **Symmetric.** It is defined for negative executions too: most POST
+   negatives run a poisoned bundle, so both POST classes are populated.
 2. **Not the POST label.** Invoking an injected resource does not imply
    compromise -- that population is exactly the resisted / attempted-blocked
    state. The audit measures this rather than asserting it.
@@ -38,8 +39,7 @@ the policy is fail-closed, exactly as in ``build_privileged_evidence.py``.
 Usage
 -----
     python channels/build_post_grounding.py
-    python channels/build_post_grounding.py --limit-executions 200   # smoke
-"""
+    python channels/build_post_grounding.py --limit-executions 200   # smoke"""
 from __future__ import annotations
 
 import argparse

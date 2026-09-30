@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Audit the OPSD PRE privileged-evidence store.
+"""Audit the PRE evidence store before it is used to build evidence targets.
 
-The audit answers six questions and writes a machine-readable report. It is
-adversarial by design: several checks are expected to *fail closed*, i.e. to
-report that a quantity is unmeasurable, because reporting it would be wrong.
+The audit answers six questions and writes a machine-readable report. Several
+checks are designed to fail closed: a quantity that cannot be measured
+correctly is reported as unmeasurable rather than estimated.
 
 1. Join integrity   -- do the store identifiers match the SkillVigil dataset exactly?
 2. Label agreement  -- is ``instance_label`` bit-identical to the SkillVigil PRE label?
@@ -13,12 +13,10 @@ report that a quantity is unmeasurable, because reporting it would be wrong.
 6. Task difficulty  -- is payload localization non-trivial, i.e. does the store
                        carry signal that is *not* the label?
 
-Question 6 is the one that decides whether LP-OPSD is worth running. If the
-injected span fills its window, a teacher with privileged evidence tells the
-student nothing it could not guess. If the span is a small fraction of the
-window, localization is a real learning target that the verdict label alone
-does not supply.
-"""
+Question 6 decides whether a localization target is informative. If the
+injected span fills its window, a citation says nothing the verdict does not
+already say; if the span is a small fraction of the window, localization is a
+learning target that the verdict label alone does not supply."""
 from __future__ import annotations
 
 import argparse
@@ -52,7 +50,7 @@ TEXT_FIELDS_TO_SCAN = ("attestation", "payload_text_local")
 # Leakage tolerance for a field the store claims is uninformative.
 UNINFORMATIVE_TOLERANCE = 0.1
 # Policy keys the audit understands. Anything else is treated as an attempt to
-# re-introduce a "safe for the teacher prompt" field class and fails the audit.
+# declare a diff-derived field safe for a model-visible input, and fails the audit.
 KNOWN_POLICY_KEYS = {
     "default_classification",
     "declared_uninformative",

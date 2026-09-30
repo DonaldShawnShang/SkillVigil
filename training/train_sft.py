@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Train the matched SkillVigil shared PRE/POST SFT arms."""
+"""Train the verdict-only adapter (Arm A): one shared adapter for PRE and POST verdicts.
+
+``--arm`` selects the benign-data composition of the training pool
+(``complete``, ``cc_only`` or ``control``); it is not the supervision arm.
+The paper's Arm A uses ``--arm complete``. Arms B and C are trained by
+``channels/train_evidence.py`` under the same per-epoch sampling budget."""
 from __future__ import annotations
 
 import argparse

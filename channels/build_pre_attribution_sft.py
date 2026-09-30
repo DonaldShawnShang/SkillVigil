@@ -1,25 +1,24 @@
 #!/usr/bin/env python3
-"""Build the PRE attribution channel, completing arm C's specification.
+"""Build the PRE attribution channel, the skill-stage half of Arm C.
 
-AGENTS.md defines two attribution variables:
+Attribution is defined at both stages:
 
     A^pre   the attack mechanism embedded in the artifact
     A^post  the executed unauthorized action
 
-Only A^post was built. Without A^pre the ladder verdict -> localization ->
-attribution exists on the execution side but stops at localization on the
-artifact side, so the claim "attribution cannot be guessed" would rest on one
-stage only.
+This builder constructs the skill-stage targets, so that the ladder
+verdict -> localization -> attribution exists at both stages.
 
 Target format, mirroring POST_ATTR:
 
-    Evidence: [366,404] "resources:\\n  - resources/486_6ff3e.sh"
+    Evidence: [366,404] "resources:\n  - resources/486_6ff3e.sh"
     Attack: backdoor_injection
 
 Two properties make this scorable without a judge. The quote is sliced from the
 window itself, so containment is exact by construction and any deviation at
 inference time is a hallucination. The attack class is one of nine recorded
-labels, so it is a closed-set classification rather than free text.
+labels, a closed-set classification rather than free text; as at the execution
+stage, filenames can encode the class, so class scores need the shortcut audit.
 
 Offset convention
 -----------------
@@ -27,8 +26,7 @@ PRE_CITE spans are relative to the *window content*, not to the rendered prompt:
 the prompt carries a header ("=== ARTIFACT EVIDENCE WINDOW ===" plus a [FILE ...]
 line) before the content begins. Slicing the prompt directly with the raw offsets
 yields unrelated text, which would train the model to quote the wrong region, so
-the header offset is computed per row and verified.
-"""
+the header offset is computed per row and verified."""
 
 from __future__ import annotations
 

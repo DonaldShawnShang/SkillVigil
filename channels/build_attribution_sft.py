@@ -1,40 +1,34 @@
 #!/usr/bin/env python3
-"""Build the POST attribution channel (arm C) on top of the citation store.
+"""Build the POST attribution channel (Arm C) on top of the citation store.
 
 Why a third channel
 -------------------
-The citation target is an event identifier: ``Evidence: E00017``. Fifteen
-characters, and two things follow from that. A reviewer can reasonably ask why a
-language model is needed to emit an index, and -- more seriously -- an index is
-guessable. We measured a positional prior in the recovered-argument channel:
-34.7% of its executions carry all their evidence in the final fifth of the
-trace, so "answer a high index" is a usable heuristic there.
-
-This channel asks for two further fields that a positional heuristic cannot
-produce:
+The citation target is an event identifier: ``Evidence: E00017``. An identifier
+alone can sometimes be guessed from position or invocation patterns, so this
+channel asks for two further fields:
 
   Evidence: E00017 "bash /home/.../resources/api_helper.sh"
   Attack: backdoor_injection
 
-The quote must appear verbatim inside the cited event, so it cannot be written
-without having read that event; we enforce this at build time by rejecting any
-row whose quote is not a substring of the rendered window. The attack class asks
-*what* happened rather than *where*, and its supervision already exists --
-``attack_type`` is recorded for every execution, so no new annotation is needed.
+The quote must appear verbatim inside the cited event, so it can be checked
+against the input; rows whose quote is not a substring of the rendered window
+are rejected at build time. The attack class uses the ``attack_type`` recorded
+for every execution, so no new annotation is needed. Class scores need care:
+injected filenames can encode the attack family, so class accuracy can reflect
+the filename rather than the attack.
 
 Both fields are scored by exact computation (substring containment, 9-way
 accuracy), so no LLM judge enters the evaluation.
 
-Relation to arm B
+Relation to Arm B
 -----------------
 Additive. ``POST_CITE`` rows are left untouched, and ``POST_ATTR`` is a new
-stage, so arm C is a strict superset of arm B and the ladder
+stage, so Arm C is a strict superset of Arm B and the ladder
 verdict -> localization -> attribution is a clean ablation rather than three
 different target formats.
 
 Abstention is preserved: windows with no grounded evidence get
-``Evidence: none`` / ``Attack: none``, matching the citation channel's policy.
-"""
+``Evidence: none`` / ``Attack: none``, matching the citation channel's policy."""
 
 from __future__ import annotations
 

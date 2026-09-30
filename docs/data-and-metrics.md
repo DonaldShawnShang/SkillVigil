@@ -118,11 +118,6 @@ best layer is selected from evaluated layers; record this choice when using
 the output. Hidden-state extraction uses the window text directly rather than
 the complete generation chat template.
 
-`channels/probe_token_membership.py` is a separate token-split diagnostic.
-Its results must not be substituted for the window-held-out protocol.
-
 TF-IDF results measure a specified lexical baseline; they are not a universal
 upper bound on lexical predictability. When running transfer analyses, verify
-which split the supplied input file contains. Evidence-oracle and
-evidence-coupled training utilities are auxiliary analyses, not additional
-stages of the default guardrail.
+which split the supplied input file contains.
