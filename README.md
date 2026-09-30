@@ -66,8 +66,7 @@ Run the data-contract and metric tests without downloading a model or dataset:
 python3 -m unittest discover -s tests -v
 ```
 
-Most tests use only the standard library. The tensor-based objective test is
-skipped when PyTorch is unavailable. Optional API baselines have separate
+Most tests use only the standard library. Optional API baselines have separate
 dependencies in [requirements-api.txt](requirements-api.txt).
 
 ## Required inputs
@@ -214,7 +213,6 @@ absolute character coordinate.
 | Citation without an adapter | `channels/eval_citation_base.py` | Base-model weights and citation inputs |
 | Attribution without an adapter | `channels/eval_attribution_base.py` | Base-model weights and attribution inputs |
 | Paired verdict comparison | `evaluation/paired_compare.py` | Runs with matching evaluation IDs and protocols |
-| External benign executions | `evaluation/eval_external_benign.py` | A prepared benign execution pack |
 
 For example, evaluate a locally available guardrail on an external pack:
 
@@ -230,8 +228,6 @@ models retain their own access requirements and licenses. API baselines are
 optional and run only when explicitly invoked; credentials are read from the
 environment.
 
-Evidence-oracle and evidence-coupled training modules are also included for
-controlled analyses. They are separate from the A/B/C supervision comparison.
 See [docs/data-and-metrics.md](docs/data-and-metrics.md) for metric definitions
 and evaluation boundaries.
 
@@ -242,7 +238,7 @@ SkillVigil/
 ├── assets/          README icon
 ├── configs/         Preprocessing configuration example
 ├── pipeline/        Canonical inputs, grouped splits, matching, and preflight
-├── training/        Verdict training and auxiliary training analyses
+├── training/        Verdict training
 ├── channels/        Evidence construction, training, evaluation, and probes
 ├── evaluation/      Verdict scoring, aggregation, and controlled comparisons
 ├── scripts/         Portable training and evaluation launchers
